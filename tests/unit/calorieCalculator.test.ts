@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateDailyGoals } from "./calorieCalculator";
+import { calculateDailyGoals } from "../../src/app/utils/calorieCalculator";
 
 describe("calculateDailyGoals", () => {
   it("calculates a male maintenance plan using the selected activity level", () => {

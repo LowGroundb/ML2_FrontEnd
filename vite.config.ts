@@ -31,8 +31,8 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.ts'],
-    environment: 'node',
+    include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx'],
+    environment: 'jsdom',
   },
 
   // File types to support raw imports. Never add .css, .tsx, or .ts files to this.

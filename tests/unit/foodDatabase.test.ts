@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foodDatabase, searchFood } from "./foodDatabase";
+import { foodDatabase, searchFood } from "../../src/app/data/foodDatabase";
 
 describe("searchFood", () => {
   it("returns all foods for an empty query", () => {
