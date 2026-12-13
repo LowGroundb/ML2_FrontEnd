@@ -87,7 +87,11 @@ test("happy path: tracks a meal and exercise, then deletes the meal", async ({ p
   await expect(page.getByText("Outdoor run")).toBeVisible();
   await expect(page.getByText(/315 burned/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Delete Greek yogurt bowl" }).click();
+  const mealRow = page.getByText("Greek yogurt bowl", { exact: true }).locator("..").locator("..");
+  await mealRow.hover();
+  const deleteMealButton = page.getByRole("button", { name: "Delete Greek yogurt bowl" });
+  await expect(deleteMealButton).toBeVisible();
+  await deleteMealButton.click();
   await expect(page.getByText(/0 eaten/)).toBeVisible();
   await expect(page.getByText(/315 burned/)).toBeVisible();
   await expect(page.getByText("Outdoor run")).toBeVisible();
