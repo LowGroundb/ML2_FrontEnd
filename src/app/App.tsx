@@ -60,6 +60,7 @@ const foodOptions = [
   { name: "Chicken Caesar Salad", serving: "1 bowl · 220 g", calories: 407, protein: 27, carbs: 15, fat: 26 }
 ];
 
+
 const exerciseOptions = [
   { name: "Outdoor run", perMinute: 10.5, icon: Footprints },
   { name: "Strength training", perMinute: 7.2, icon: Dumbbell },
@@ -272,11 +273,12 @@ function Onboarding({ onFinish }: { onFinish: (profile: Profile) => void }) {
   );
 }
 
-function AddMealDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number }) {
+function AddMealDialog({ onClose, onAdd, userId, onError }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number; onError?: (message: string) => void; }) {
   const [query, setQuery] = useState("");
   const [foodList, setFoodList] = useState(foodOptions);
   const [selected, setSelected] = useState(foodOptions[0]);
   const [servings, setServings] = useState(1);
+
 
   useEffect(() => {
     const fetchSearch = async () => {
@@ -323,6 +325,7 @@ function AddMealDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd:
       });
     } catch (err) {
       console.error("Failed to sync meal to backend", err);
+	  onError?.("Could not sync meal to the server. Saved locally for now.");
     }
 
     onAdd({
@@ -361,10 +364,11 @@ function AddMealDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd:
   );
 }
 
-function AddExerciseDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number }) {
+function AddExerciseDialog({ onClose, onAdd, userId, onError }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number; onError?: (message: string) => void; }) {
   const [selected, setSelected] = useState(exerciseOptions[0]);
   const [duration, setDuration] = useState(30);
   const calories = Math.round(selected.perMinute * duration);
+
 
   const handleLog = async () => {
     try {
@@ -376,11 +380,13 @@ function AddExerciseDialog({ onClose, onAdd, userId }: { onClose: () => void; on
       });
     } catch (err) {
       console.error("Failed to log exercise to backend", err);
+	  onError?.("Could not sync exercise to the server. Saved locally for now.");
     }
 
     onAdd({ id: Date.now(), kind: "exercise", title: selected.name, detail: `${duration} min · Just now`, calories }); 
     onClose();
   };
+  
 
   return (
     <DialogShell title="Add exercise" eyebrow="Movement log" onClose={onClose}>
@@ -441,6 +447,7 @@ export default function App() {
   const userId = 1; 
   const [onboarding, setOnboarding] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
+  const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile>({
     name: "Pelopidas Tsiountsiouras", 
     age: 22, 
@@ -520,6 +527,22 @@ useEffect(() => {
               <div className="hidden lg:block"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-black/38">{today}</p><h1 className="mt-1 text-2xl font-black tracking-[-0.04em]">Good morning, {profile.name.split(" ")[0]}.</h1></div>
               <button onClick={() => setModal("profile")} className="grid size-10 place-items-center rounded-full border border-black/8 bg-white lg:size-11" aria-label="Open profile"><UserRound className="size-5" /></button>
             </header>
+					{error && (
+		  <div
+			role="alert"
+			className="mx-4 mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[#e55235]/30 bg-[#ff6846]/12 px-4 py-3 text-sm font-semibold text-[#9e2b14] sm:mx-8 lg:mx-10"
+		  >
+			<span>{error}</span>
+			<button
+			  type="button"
+			  onClick={() => setError(null)}
+			  className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-black/10"
+			  aria-label="Dismiss error"
+			>
+			  <X className="size-4" />
+			</button>
+		  </div>
+		)}
 
             <div className="grid gap-5 px-4 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(330px,.8fr)] lg:px-10">
               <div className="space-y-5">
@@ -597,8 +620,8 @@ useEffect(() => {
         <button onClick={() => setModal("profile")} className="flex flex-col items-center gap-1 text-black/35"><UserRound className="size-5" /><span className="text-[10px] font-bold">Profile</span></button>
       </nav>
 
-      {modal === "meal" && <AddMealDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} />}
-      {modal === "exercise" && <AddExerciseDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} />}
+      {modal === "meal" && <AddMealDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} onError={setError} />}
+      {modal === "exercise" && <AddExerciseDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} onError={setError} />}
       {modal === "profile" && <ProfileDialog profile={profile} onClose={() => setModal(null)} onSave={setProfile} onRestart={() => { setModal(null); setOnboarding(true); }} />}
       {modal === "goals" && <GoalsDialog profile={profile} onClose={() => setModal(null)} onSave={setProfile} />}
     </main>

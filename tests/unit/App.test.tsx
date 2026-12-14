@@ -83,6 +83,26 @@ describe("fitness tracking flows", () => {
     );
   });
 
+it("shows an error banner until dismissed when meal logging fails", async () => {
+  const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  apiMock.logMeal.mockRejectedValueOnce(new Error("Failed to log meal"));
+  await renderApp();
+
+  await addGreekYogurtMeal();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/could not sync meal to the server/i);
+
+  // Still visible before dismissal
+  expect(screen.getByRole("alert")).toBeTruthy();
+
+  // Dismisses when clicking the dismiss button
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  consoleErrorSpy.mockRestore();
+});
+
   it("removes a logged meal and updates the summary", async () => {
     await renderApp();
     await addGreekYogurtMeal();
