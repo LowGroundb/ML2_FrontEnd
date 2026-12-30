@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { api } from "../services/api"; // Adjust to "./services/api" if services folder is in the same directory as App.tsx
+import { api, type UserGoalRecord } from "../services/api";
 
 type Modal = "meal" | "exercise" | "profile" | "goals" | null;
 type ActivityLevel = "sedentary" | "light" | "moderate" | "active";
@@ -59,6 +59,7 @@ const foodOptions = [
   { name: "Chicken Wrap", serving: "1 wrap · 180 g", calories: 333, protein: 24, carbs: 33, fat: 11 },
   { name: "Chicken Caesar Salad", serving: "1 bowl · 220 g", calories: 407, protein: 27, carbs: 15, fat: 26 }
 ];
+
 
 const exerciseOptions = [
   { name: "Outdoor run", perMinute: 10.5, icon: Footprints },
@@ -272,42 +273,46 @@ function Onboarding({ onFinish }: { onFinish: (profile: Profile) => void }) {
   );
 }
 
-function AddMealDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number }) {
+interface ApiFoodItem {
+  name: string;
+  caloriesPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+}
+
+type FoodOption = (typeof foodOptions)[number];
+
+const toFoodOption = (food: ApiFoodItem): FoodOption => ({
+  name: food.name,
+  serving: "100 g",
+  calories: food.caloriesPer100g,
+  protein: food.proteinPer100g,
+  carbs: food.carbsPer100g,
+  fat: food.fatPer100g,
+});
+
+function AddMealDialog({ onClose, onAdd, userId, onError }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number; onError?: (message: string) => void; }) {
   const [query, setQuery] = useState("");
   const [foodList, setFoodList] = useState(foodOptions);
   const [selected, setSelected] = useState(foodOptions[0]);
   const [servings, setServings] = useState(1);
 
+
   useEffect(() => {
     const fetchSearch = async () => {
-      if (!query.trim()) {
-        try {
-          const all = await api.getAllFoods();
-          setFoodList(all.map((f: any) => ({
-            name: f.name,
-            serving: `100 g`,
-            calories: f.caloriesPer100g,
-            protein: f.proteinPer100g,
-            carbs: f.carbsPer100g,
-            fat: f.fatPer100g
-          })));
-        } catch {
-          setFoodList(foodOptions);
-        }
-        return;
-      }
+      const trimmed = query.trim();
       try {
-        const results = await api.searchFoods(query);
-        setFoodList(results.map((f: any) => ({
-          name: f.name,
-          serving: `100 g`,
-          calories: f.caloriesPer100g,
-          protein: f.proteinPer100g,
-          carbs: f.carbsPer100g,
-          fat: f.fatPer100g
-        })));
+        const rawFoods: ApiFoodItem[] = trimmed
+          ? await api.searchFoods(trimmed)
+          : await api.getAllFoods();
+
+        setFoodList(rawFoods.map(toFoodOption));
       } catch (err) {
         console.error(err);
+        if (!trimmed) {
+          setFoodList(foodOptions);
+        }
       }
     };
     fetchSearch();
@@ -323,6 +328,7 @@ function AddMealDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd:
       });
     } catch (err) {
       console.error("Failed to sync meal to backend", err);
+      onError?.("Could not sync meal to the server. Saved locally for now.");
     }
 
     onAdd({
@@ -361,10 +367,11 @@ function AddMealDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd:
   );
 }
 
-function AddExerciseDialog({ onClose, onAdd, userId }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number }) {
+function AddExerciseDialog({ onClose, onAdd, userId, onError }: { onClose: () => void; onAdd: (item: LogItem) => void; userId: number; onError?: (message: string) => void; }) {
   const [selected, setSelected] = useState(exerciseOptions[0]);
   const [duration, setDuration] = useState(30);
   const calories = Math.round(selected.perMinute * duration);
+
 
   const handleLog = async () => {
     try {
@@ -376,11 +383,13 @@ function AddExerciseDialog({ onClose, onAdd, userId }: { onClose: () => void; on
       });
     } catch (err) {
       console.error("Failed to log exercise to backend", err);
+      onError?.("Could not sync exercise to the server. Saved locally for now.");
     }
 
-    onAdd({ id: Date.now(), kind: "exercise", title: selected.name, detail: `${duration} min · Just now`, calories }); 
+    onAdd({ id: Date.now(), kind: "exercise", title: selected.name, detail: `${duration} min · Just now`, calories });
     onClose();
   };
+
 
   return (
     <DialogShell title="Add exercise" eyebrow="Movement log" onClose={onClose}>
@@ -438,22 +447,23 @@ function GoalsDialog({ profile, onClose, onSave }: { profile: Profile; onClose: 
 }
 
 export default function App() {
-  const userId = 1; 
+  const userId = 1;
   const [onboarding, setOnboarding] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
+  const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile>({
-    name: "Pelopidas Tsiountsiouras", 
-    age: 22, 
-    height: 183.0, 
-    weight: 69.5, 
-    gender: "male", 
-    activity: "active", 
-    goal: "maintain", 
+    name: "Pelopidas Tsiountsiouras",
+    age: 22,
+    height: 183.0,
+    weight: 69.5,
+    gender: "male",
+    activity: "active",
+    goal: "maintain",
     goalWeight: 69.5,
   });
   const [logs, setLogs] = useState<LogItem[]>([]);
 
-useEffect(() => {
+  useEffect(() => {
     const fetchUserData = async () => {
       try {
         // 1. Fetch user profile
@@ -467,11 +477,20 @@ useEffect(() => {
           gender: userData.gender.toLowerCase() === "male" ? "male" : "female",
         }));
 
-        // 2. Fetch user goals (ADD THIS LINE)
-        const userGoals = await api.getUserGoals(userId);
-        console.log("Fetched user goals:", userGoals);
-        
-      } catch (err) {
+        // 2. Fetch user goals (backend returns an array of goal records)
+        const rawGoals: unknown = await api.getUserGoals(userId);
+        const latestGoal = Array.isArray(rawGoals)
+          ? (rawGoals[0] as UserGoalRecord | undefined)
+          : (rawGoals as UserGoalRecord | undefined);
+
+        if (latestGoal) {
+          setProfile((prev) => ({
+            ...prev,
+            goal: latestGoal.goal ?? prev.goal,
+            goalWeight: latestGoal.goalWeight ?? prev.goalWeight,
+          }));
+        }
+      } catch {
         console.log("Using local default profile state (Backend offline or user not found)");
       }
     };
@@ -520,6 +539,22 @@ useEffect(() => {
               <div className="hidden lg:block"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-black/38">{today}</p><h1 className="mt-1 text-2xl font-black tracking-[-0.04em]">Good morning, {profile.name.split(" ")[0]}.</h1></div>
               <button onClick={() => setModal("profile")} className="grid size-10 place-items-center rounded-full border border-black/8 bg-white lg:size-11" aria-label="Open profile"><UserRound className="size-5" /></button>
             </header>
+            {error && (
+              <div
+                role="alert"
+                className="mx-4 mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[#e55235]/30 bg-[#ff6846]/12 px-4 py-3 text-sm font-semibold text-[#9e2b14] sm:mx-8 lg:mx-10"
+              >
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-black/10"
+                  aria-label="Dismiss error"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            )}
 
             <div className="grid gap-5 px-4 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(330px,.8fr)] lg:px-10">
               <div className="space-y-5">
@@ -597,8 +632,8 @@ useEffect(() => {
         <button onClick={() => setModal("profile")} className="flex flex-col items-center gap-1 text-black/35"><UserRound className="size-5" /><span className="text-[10px] font-bold">Profile</span></button>
       </nav>
 
-      {modal === "meal" && <AddMealDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} />}
-      {modal === "exercise" && <AddExerciseDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} />}
+      {modal === "meal" && <AddMealDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} onError={setError} />}
+      {modal === "exercise" && <AddExerciseDialog userId={userId} onClose={() => setModal(null)} onAdd={addLog} onError={setError} />}
       {modal === "profile" && <ProfileDialog profile={profile} onClose={() => setModal(null)} onSave={setProfile} onRestart={() => { setModal(null); setOnboarding(true); }} />}
       {modal === "goals" && <GoalsDialog profile={profile} onClose={() => setModal(null)} onSave={setProfile} />}
     </main>
